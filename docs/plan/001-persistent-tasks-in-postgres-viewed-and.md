@@ -3,63 +3,115 @@ plan_id: 001-persistent-tasks-in-postgres-viewed-and
 spec: 001-persistent-tasks-in-postgres-viewed-and
 feature: Persistent tasks in Postgres, viewed and created in the web UI
 gitops_app: ika100-demo/taskboard38-gitops
-status: draft
+status: completed
 repos:
-  - id: taskboard38-gitops
-    shape: gitops-app
-    summary: Declare the system's Postgres database, let the Task API use it and wire the Task API's address into the web UI
-    acs: [AC-001.1, AC-001.3, AC-001.5]
-    order: before-merge
-    gitops:
-      - {resource: postgres}
-      - {uses: postgres, component: taskboard38-api}
-      - {env: {TASK_API_URL: 'http://taskboard38-api'}, component: taskboard38-web}
-    depends_on: []
-    done: false
-  - id: taskboard38-api
-    shape: service-python
-    summary: Keep tasks in Postgres and answer 503 while the database is unreachable
-    acs: [AC-001.1, AC-001.2, AC-001.8]
-    criteria:
-      - "Given tasks \"A\", \"B\" and \"C\" were created with `POST /tasks` against the database named by `DATABASE_URL`, when the API process is restarted with the same `DATABASE_URL`, then `GET /tasks` returns `200` with exactly those three tasks, each with the same `id`, `title`, `due_date` and `created_at` as returned on creation, ordered oldest first by `created_at` (system AC-001.1) (replaces AC-001.7)"
-      - "Given an empty database without the API's tables, when the API starts and a client sends `GET /tasks`, then the API has created its schema itself and the response is `200` with `[]` (system AC-001.1)"
-      - "Given the tasks are kept in the database, when a client sends `POST /tasks` with `{\"title\": \"Buy milk\", \"due_date\": \"2026-12-24\"}` or with only `{\"title\": \"Call Anna\"}`, then the response is `201` with `id` (a UUID string), the trimmed `title`, `due_date` `\"2026-12-24\"` or `null`, and `created_at` in the form `YYYY-MM-DDTHH:MM:SS.ffffffZ`, exactly as before the switch to the database (system AC-001.2)"
-      - "Given the tasks are kept in the database, when a client sends `POST /tasks` with the title missing, not a string, empty, only whitespace or longer than 200 characters, or a `due_date` that is not a real calendar date `YYYY-MM-DD`, then the response is `422` whose `detail` list has an entry with `loc` `[\"body\", \"title\"]` or `[\"body\", \"due_date\"]` and a non-empty `msg`, a title entry also carries `rule` `title-required`, `title-min` or `title-max` as in the contract, and a following `GET /tasks` holds no new task (system AC-001.2)"
-      - "Given the database cannot be reached, when a client sends `GET /tasks` or `POST /tasks`, then the API answers `503` with `{\"detail\": \"Task storage is unavailable\"}` within 6 seconds, stores nothing, `GET /ready` answers `503` and `GET /health` still answers `200` (system AC-001.8)"
-      - "Given the database was unreachable and is reachable again, when a client sends `GET /tasks` and `POST /tasks` without the API being restarted, then both are answered as by a healthy service (`200` and `201`) and `GET /ready` answers `200` (system AC-001.8)"
-    arguments: |
-      Connection settings come from the `uses: postgres` wiring (DATABASE_URL and the PG* variables); never hard-code them.
-      The API owns its schema (created or migrated at startup, idempotent); the database starts empty (spec A2).
-      Startup must not fail when the database is down; /health stays 200 so Kubernetes does not restart-loop the pod.
-      The shared title rules add a `rule` key to the 422 `detail` entries; `loc`, `msg` and `type` stay as they are.
-    depends_on: []
-    done: false
-  - id: taskboard38-web
-    shape: web-nextjs
-    summary: Start page listing all tasks and creating a task through the Task API
-    acs: [AC-001.3, AC-001.4, AC-001.5, AC-001.6, AC-001.7]
-    criteria:
-      - "Given `GET /tasks` of the Task API at `TASK_API_URL` returns tasks, when a person who is not logged in opens the start page `/`, then the page lists every task in the order the API returned them (oldest first), each showing its `title` and its `due_date` as `YYYY-MM-DD`, or the text \"No due date\" when `due_date` is `null` (system AC-001.3)"
-      - "Given `GET /tasks` returns `[]`, when a person opens the start page, then it shows the message \"No tasks yet\" and no list (system AC-001.4)"
-      - "Given the start page with its create form (a title text field and an optional date picker), when a person who is not logged in enters \"Buy milk\" and 2026-12-24 and submits, then the web UI sends `POST /tasks` with `{\"title\": \"Buy milk\", \"due_date\": \"2026-12-24\"}` (`due_date` `null` when no date is picked), and on `201` the returned task appears at the end of the list without a page reload and both fields are cleared (system AC-001.5)"
-      - "Given the create form, when a person submits it with the title empty, only whitespace or longer than 200 characters (checked on the trimmed title, rules `title-required`, `title-min`, `title-max`), then the form shows an error message at the title field, keeps the entered values and sends no request (system AC-001.6)"
-      - "Given the API answers `POST /tasks` with `422` and a `detail` entry whose `loc` ends in `title` or `due_date`, when the form receives it, then the form shows that entry's `msg` at that field, keeps the entered values and adds nothing to the list (system AC-001.6)"
-      - "Given the Task API cannot be reached, does not answer `GET /tasks` within 3 seconds, or answers it with `503` or any status other than `200`, when a person opens the start page, then the page still loads with status `200` and shows \"Tasks could not be loaded. Please try again later.\" where the list would be, with the create form still shown (system AC-001.7)"
-      - "Given the Task API cannot be reached, does not answer `POST /tasks` within 5 seconds, or answers it with `503` or any status other than `201` and `422`, when a person submits the create form, then the form shows \"The task could not be saved. Please try again.\", keeps the entered values and adds nothing to the list (system AC-001.7)"
-    arguments: |
-      The browser never calls the Task API: the page reads tasks on the server and the form submits through a Server Action or route handler of this app, which calls `TASK_API_URL` (server-side only, never a NEXT_PUBLIC_ variable).
-      Wire tests/contract/adapter.ts to the create form; it must accept `loc` both as a path array and as a plain field name.
-    depends_on: []
-    done: false
+- id: taskboard38-gitops
+  shape: gitops-app
+  summary: Declare the system's Postgres database, let the Task API use it and wire the Task API's address
+    into the web UI
+  acs:
+  - AC-001.1
+  - AC-001.3
+  - AC-001.5
+  order: before-merge
+  gitops:
+  - resource: postgres
+  - uses: postgres
+    component: taskboard38-api
+  - env:
+      TASK_API_URL: http://taskboard38-api
+    component: taskboard38-web
+  depends_on: []
+  done: true
+- id: taskboard38-api
+  shape: service-python
+  summary: Keep tasks in Postgres and answer 503 while the database is unreachable
+  acs:
+  - AC-001.1
+  - AC-001.2
+  - AC-001.8
+  criteria:
+  - Given tasks "A", "B" and "C" were created with `POST /tasks` against the database named by `DATABASE_URL`,
+    when the API process is restarted with the same `DATABASE_URL`, then `GET /tasks` returns `200` with
+    exactly those three tasks, each with the same `id`, `title`, `due_date` and `created_at` as returned
+    on creation, ordered oldest first by `created_at` (system AC-001.1) (replaces AC-001.7)
+  - Given an empty database without the API's tables, when the API starts and a client sends `GET /tasks`,
+    then the API has created its schema itself and the response is `200` with `[]` (system AC-001.1)
+  - 'Given the tasks are kept in the database, when a client sends `POST /tasks` with `{"title": "Buy
+    milk", "due_date": "2026-12-24"}` or with only `{"title": "Call Anna"}`, then the response is `201`
+    with `id` (a UUID string), the trimmed `title`, `due_date` `"2026-12-24"` or `null`, and `created_at`
+    in the form `YYYY-MM-DDTHH:MM:SS.ffffffZ`, exactly as before the switch to the database (system AC-001.2)'
+  - Given the tasks are kept in the database, when a client sends `POST /tasks` with the title missing,
+    not a string, empty, only whitespace or longer than 200 characters, or a `due_date` that is not a
+    real calendar date `YYYY-MM-DD`, then the response is `422` whose `detail` list has an entry with
+    `loc` `["body", "title"]` or `["body", "due_date"]` and a non-empty `msg`, a title entry also carries
+    `rule` `title-required`, `title-min` or `title-max` as in the contract, and a following `GET /tasks`
+    holds no new task (system AC-001.2)
+  - 'Given the database cannot be reached, when a client sends `GET /tasks` or `POST /tasks`, then the
+    API answers `503` with `{"detail": "Task storage is unavailable"}` within 6 seconds, stores nothing,
+    `GET /ready` answers `503` and `GET /health` still answers `200` (system AC-001.8)'
+  - Given the database was unreachable and is reachable again, when a client sends `GET /tasks` and `POST
+    /tasks` without the API being restarted, then both are answered as by a healthy service (`200` and
+    `201`) and `GET /ready` answers `200` (system AC-001.8)
+  arguments: |
+    Connection settings come from the `uses: postgres` wiring (DATABASE_URL and the PG* variables); never hard-code them.
+    The API owns its schema (created or migrated at startup, idempotent); the database starts empty (spec A2).
+    Startup must not fail when the database is down; /health stays 200 so Kubernetes does not restart-loop the pod.
+    The shared title rules add a `rule` key to the 422 `detail` entries; `loc`, `msg` and `type` stay as they are.
+  depends_on: []
+  done: true
+- id: taskboard38-web
+  shape: web-nextjs
+  summary: Start page listing all tasks and creating a task through the Task API
+  acs:
+  - AC-001.3
+  - AC-001.4
+  - AC-001.5
+  - AC-001.6
+  - AC-001.7
+  criteria:
+  - Given `GET /tasks` of the Task API at `TASK_API_URL` returns tasks, when a person who is not logged
+    in opens the start page `/`, then the page lists every task in the order the API returned them (oldest
+    first), each showing its `title` and its `due_date` as `YYYY-MM-DD`, or the text "No due date" when
+    `due_date` is `null` (system AC-001.3)
+  - Given `GET /tasks` returns `[]`, when a person opens the start page, then it shows the message "No
+    tasks yet" and no list (system AC-001.4)
+  - 'Given the start page with its create form (a title text field and an optional date picker), when
+    a person who is not logged in enters "Buy milk" and 2026-12-24 and submits, then the web UI sends
+    `POST /tasks` with `{"title": "Buy milk", "due_date": "2026-12-24"}` (`due_date` `null` when no date
+    is picked), and on `201` the returned task appears at the end of the list without a page reload and
+    both fields are cleared (system AC-001.5)'
+  - Given the create form, when a person submits it with the title empty, only whitespace or longer than
+    200 characters (checked on the trimmed title, rules `title-required`, `title-min`, `title-max`), then
+    the form shows an error message at the title field, keeps the entered values and sends no request
+    (system AC-001.6)
+  - Given the API answers `POST /tasks` with `422` and a `detail` entry whose `loc` ends in `title` or
+    `due_date`, when the form receives it, then the form shows that entry's `msg` at that field, keeps
+    the entered values and adds nothing to the list (system AC-001.6)
+  - Given the Task API cannot be reached, does not answer `GET /tasks` within 3 seconds, or answers it
+    with `503` or any status other than `200`, when a person opens the start page, then the page still
+    loads with status `200` and shows "Tasks could not be loaded. Please try again later." where the list
+    would be, with the create form still shown (system AC-001.7)
+  - Given the Task API cannot be reached, does not answer `POST /tasks` within 5 seconds, or answers it
+    with `503` or any status other than `201` and `422`, when a person submits the create form, then the
+    form shows "The task could not be saved. Please try again.", keeps the entered values and adds nothing
+    to the list (system AC-001.7)
+  arguments: |
+    The browser never calls the Task API: the page reads tasks on the server and the form submits through a Server Action or route handler of this app, which calls `TASK_API_URL` (server-side only, never a NEXT_PUBLIC_ variable).
+    Wire tests/contract/adapter.ts to the create form; it must accept `loc` both as a path array and as a plain field name.
+  depends_on: []
+  done: true
 gitops_pin:
-  - service: taskboard38-api
-    overlay: dev
-    apply_after: taskboard38-api
-    note: the Postgres database and the API's DATABASE_URL wiring land with the gitops entry before merge, so the database-backed image can be pinned as soon as its PR merges
-  - service: taskboard38-web
-    overlay: dev
-    apply_after: taskboard38-web
-    note: TASK_API_URL is wired by the gitops entry; the web UI works against the written contract and shows its fixed error texts while the API is unreachable, so it needs no wait for the API
+- service: taskboard38-api
+  overlay: dev
+  apply_after: taskboard38-api
+  note: the Postgres database and the API's DATABASE_URL wiring land with the gitops entry before merge,
+    so the database-backed image can be pinned as soon as its PR merges
+- service: taskboard38-web
+  overlay: dev
+  apply_after: taskboard38-web
+  note: TASK_API_URL is wired by the gitops entry; the web UI works against the written contract and shows
+    its fixed error texts while the API is unreachable, so it needs no wait for the API
 ---
 
 ## taskboard38-gitops — Declare the system's Postgres database, let the Task API use it and wire the Task API's address into the web UI
