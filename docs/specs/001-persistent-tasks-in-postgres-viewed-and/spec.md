@@ -1,7 +1,7 @@
 ---
 spec_id: 001-persistent-tasks-in-postgres-viewed-and
 title: Persistent tasks in Postgres, viewed and created in the web UI
-status: draft
+status: approved
 priority: P1
 shape: gitops-app
 ---
@@ -74,3 +74,4 @@ As a taskboard user, I want to create a task with a title and an optional due da
 - 2026-12-08 created
 - 2026-12-08 priority P1 proposed: P1: normal bug or feature
 - 2026-12-08 amended: open question on access answered (no login for now), folded into AC-001.3, AC-001.5 and the non-goals
+- 2026-12-08 approved
